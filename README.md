@@ -1,60 +1,69 @@
 # meta-capi-check
 
-Zero-dependency local CLI and Node.js library that catches Meta Conversions API (CAPI) payload bugs before they hit the wire, including the silent mistakes where Meta returns `HTTP 200 OK` while quietly breaking matching or deduplication.
+Zero-dependency local CLI and Node.js library for catching Meta Conversions API (CAPI) payload bugs, `_fbp`/`_fbc` cookie formatting mistakes, and Meta Pixel vs. CAPI `event_id` deduplication failures before they hit production.
 
 Runs **100% locally** using Node's built-in `node:crypto` with zero outbound network requests.
 
 ## Quick Start
 
-Validate a JSON payload file:
+### 1. Validate a Meta CAPI JSON payload
 
 ```bash
 npx meta-capi-check payload.json
-```
-
-Validate from stdin (for CI pipelines or local test harnesses):
-
-```bash
+# or from stdin in CI
 cat payload.json | npx meta-capi-check - --json
+# preview normalized & SHA-256 hashed user_data locally
+npx meta-capi-check payload.json --normalize
 ```
 
-Preview Meta-compliant normalized and SHA-256 hashed `user_data` locally:
+### 2. Debug `_fbp`, `_fbc`, or convert `?fbclid=...`
 
 ```bash
-npx meta-capi-check payload.json --normalize
+npx meta-capi-check cookie "_fbc=fb.1.1795800000000.IwAR0AbCdEf123456"
+npx meta-capi-check cookie "https://store.example.com/?fbclid=IwAR0AbCdEf123456"
+```
+
+### 3. Check Meta Pixel + CAPI `event_id` deduplication
+
+```bash
+npx meta-capi-check dedup browser-pixel.txt server-capi.json
+npx meta-capi-check dedup "fbq('track', 'Purchase', { value: 49 }, { eventID: 'ord_1' })" server-capi.json --json
 ```
 
 ## What It Catches
 
 - **Must-hash vs. do-not-hash mixups:** Flags unhashed PII (`em`, `ph`, `fn`, `ln`, `ge`, `db`, `ct`, `st`, `zp`, `country`, `external_id`), uppercase hex digests, and accidentally SHA-256 hashed browser/network keys (`fbp`, `fbc`, `client_ip_address`, `client_user_agent`, and 9 other Meta do-not-hash fields).
 - **Hashed placeholders:** Detects SHA-256 hashes of `""`, `"null"`, `"undefined"`, `"none"`, and `"n/a"`.
-- **`fbp` and `fbc` format bugs:** Checks `fb.<subdomain_index>.<creation_time_ms>.<id/fbclid>`, catches Unix seconds instead of milliseconds in segment 3, catches raw `?fbclid=...` values, and warns on lowercased `fbclid` suffixes.
-- **`event_time` bugs:** Catches JavaScript millisecond timestamps (`Date.now()`), events older than 7 days (Meta subcode `2804019`), and future clock skew.
-- **Test Events & deduplication bugs:** Flags `test_event_code` nested inside `data[]`, lowercase standard event names (`purchase` vs `Purchase`), and missing `event_id`.
-- **Revenue formatting bugs:** Catches formatted currency strings (`"$49.00"`) and non-ISO-4217 currency codes.
+- **`_fbp` and `_fbc` format bugs:** Checks `fb.<subdomain_index>.<creation_time_ms>.<id/fbclid>`, catches Unix seconds instead of milliseconds in segment 3, catches raw `?fbclid=...` values, and warns on lowercased `fbclid` suffixes.
+- **Pixel + CAPI deduplication bugs:** Catches `eventID` placed inside the 3rd `fbq()` argument instead of the 4th, case-sensitive `event_name` mismatches (`purchase` vs `Purchase`), 48-hour receipt window violations, and hashed `fbp`.
+- **`event_time` and revenue bugs:** Catches JavaScript millisecond timestamps (`Date.now()`), events older than 7 days (Meta subcode `2804019`), `test_event_code` nested inside `data[]`, formatted currency strings (`"$49.00"`), and non-ISO-4217 currency codes.
 
 ## Programmatic Usage
 
 ```js
-import { validateCapiPayload, normalizeAndHashUserData } from "meta-capi-check";
+import {
+  validateCapiPayload,
+  normalizeAndHashUserData,
+  inspectMetaCookie,
+  checkEventIdDedup,
+} from "meta-capi-check";
 
 const result = validateCapiPayload(payload);
-if (!result.ok) {
-  console.error(result.issues);
-}
-
-const safeUserData = normalizeAndHashUserData({
-  em: "Buyer@Example.com",
-  ph: "+1 (415) 555-0199",
-  fbp: "fb.1.1732469000000.1834267592",
-});
+const cookie = inspectMetaCookie("https://example.com/?fbclid=IwAR0AbCdEf123");
+const dedup = checkEventIdDedup(
+  "fbq('track', 'Purchase', { value: 49 }, { eventID: 'ord_1' })",
+  JSON.stringify(payload)
+);
 ```
 
-## Related Browser Tool & Reference Guides
+## Free Browser Tools & Reference Guides
 
 Maintained by [Plainrouter](https://plainrouter.com):
 
-- Browser-local validator (zero install, Web Crypto): [plainrouter.com/tools/meta-capi-validator](https://plainrouter.com/tools/meta-capi-validator)
+- All free browser-local Meta CAPI tools: [plainrouter.com/tools](https://plainrouter.com/tools)
+- Meta CAPI Payload Validator & SHA-256 Tool: [plainrouter.com/tools/meta-capi-validator](https://plainrouter.com/tools/meta-capi-validator)
+- `fbp`, `fbc` & `fbclid` Debugger Tool: [plainrouter.com/tools/fbp-fbc-debugger](https://plainrouter.com/tools/fbp-fbc-debugger)
+- Meta Pixel & CAPI Dedup Checker: [plainrouter.com/tools/event-id-dedup-checker](https://plainrouter.com/tools/event-id-dedup-checker)
 - Error code lookup (`100`, `190`, `2635`, `2804050`): [plainrouter.com/library/meta-capi-http-400-error-codes](https://plainrouter.com/library/meta-capi-http-400-error-codes)
 - Cookie & click-ID rules (`_fbp`, `_fbc`, `fbclid`): [plainrouter.com/library/fbp-fbc](https://plainrouter.com/library/fbp-fbc)
 

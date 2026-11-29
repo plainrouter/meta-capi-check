@@ -1,12 +1,15 @@
 {
   "name": "meta-capi-check",
-  "version": "0.1.0",
-  "description": "Zero-dependency local CLI and library to catch Meta Conversions API (CAPI) payload bugs that return HTTP 200 while silently breaking matching or deduplication.",
+  "version": "0.2.0",
+  "description": "Zero-dependency local CLI and Node.js library to validate Meta Conversions API (CAPI) payloads, debug _fbp/_fbc cookies, and verify Pixel-to-CAPI event_id deduplication.",
   "type": "module",
   "license": "MIT",
-  "main": "./src/validator.mjs",
+  "main": "./src/index.mjs",
   "exports": {
-    ".": "./src/validator.mjs"
+    ".": "./src/index.mjs",
+    "./validator": "./src/validator.mjs",
+    "./cookie": "./src/cookie.mjs",
+    "./dedup": "./src/dedup.mjs"
   },
   "bin": {
     "meta-capi-check": "./bin/meta-capi-check.mjs"
@@ -29,6 +32,9 @@
     "conversions-api",
     "capi",
     "meta-capi",
+    "meta-pixel",
+    "event-id",
+    "deduplication",
     "fbp",
     "fbc",
     "fbclid",
@@ -40,5 +46,5 @@
     "type": "git",
     "url": "https://github.com/plainrouter/meta-capi-check.git"
   },
-  "homepage": "https://plainrouter.com/tools/meta-capi-validator"
+  "homepage": "https://plainrouter.com/tools"
 }
